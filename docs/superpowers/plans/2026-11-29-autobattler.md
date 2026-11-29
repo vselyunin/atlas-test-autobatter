@@ -28,6 +28,8 @@
 4. Static file requests with path traversal (`/../server/index.js`, encoded) → 404, never served.
 5. Reconnect with a wrong or missing token to a full match → "Match is full", no seat takeover.
 
+> **Amended during execution:** `ws` could not be installed (registry blocked). Transport is SSE + POST with no dependencies; see the spec's "Amendment" section. Task 3's WebSocket route becomes `GET /api/match/<code>/events` and `POST /api/match/<code>/action`; `Match` gains `playerForToken(token)` and `destroy()`. Static files are served from an allow-list built from `public/` and `shared/` at startup.
+
 ---
 
 ### Task 1: Units table and fight simulation

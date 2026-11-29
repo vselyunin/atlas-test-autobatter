@@ -232,6 +232,25 @@ round result and the health lost.
 - Both players disconnected past the grace period: match deleted.
 - A match where every round is a draw never ends by itself; accepted.
 
+## Amendment (during build): transport
+
+The npm registry was unreachable from the build environment, so `ws`
+could not be installed. The transport is therefore zero-dependency:
+
+- Server → client: Server-Sent Events at
+  `GET /api/match/<code>/events?token=<token?>`. Opening the stream is the
+  `join`. Each event's data is one JSON message, same shapes as above.
+  Failures to join arrive as `error {message, fatal: true}` and the stream
+  ends.
+- Client → server: `POST /api/match/<code>/action` with JSON
+  `{token, action: {type: 'buy' | 'move' | 'sell' | 'ready', ...}}`.
+  Rule violations still arrive as `error` on the event stream.
+- A closed event stream is the disconnect signal.
+- `state.opponent` also carries `connected`.
+
+Everything else (authoritative server, hidden boards, rules) is unchanged,
+and there are no runtime dependencies at all.
+
 ## Left to the builder
 
 - Balance tuning of the unit table.
