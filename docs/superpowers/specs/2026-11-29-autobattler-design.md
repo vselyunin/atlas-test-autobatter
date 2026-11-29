@@ -251,6 +251,13 @@ could not be installed. The transport is therefore zero-dependency:
 Everything else (authoritative server, hidden boards, rules) is unchanged,
 and there are no runtime dependencies at all.
 
+## Amendment (during build): movement tie-break
+
+When several free neighbouring cells reduce the distance to the target
+equally, the unit prefers the one with the smaller Manhattan distance
+(so it walks straight rather than drifting diagonally), and only then
+falls back to the fixed neighbour order. Still fully deterministic.
+
 ## Left to the builder
 
 - Balance tuning of the unit table.

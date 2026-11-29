@@ -5,6 +5,7 @@ import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Match, GRACE_MS } from './match.js';
+import { openEventStream } from './stream.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -41,7 +42,7 @@ function newCode(taken) {
 
 export function createServer() {
   const staticFiles = buildStaticMap();
-  const matches = new Map(); // code -> { match, streams: Map<player, res>, idleTimer }
+  const matches = new Map(); // code -> { match, streams: Map<player, stream>, idleTimer }
 
   const json = (res, status, body) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -62,7 +63,7 @@ export function createServer() {
     if (!entry) return;
     matches.delete(code);
     clearTimeout(entry.idleTimer);
-    for (const res of entry.streams.values()) res.end();
+    for (const stream of entry.streams.values()) stream.end();
     entry.streams.clear();
   };
 
@@ -81,30 +82,23 @@ export function createServer() {
   };
 
   const openStream = (req, res, code, token) => {
-    res.writeHead(200, {
-      'content-type': 'text/event-stream',
-      'cache-control': 'no-cache',
-      'x-accel-buffering': 'no',
-    });
-    const write = (msg) => res.write(`data: ${JSON.stringify(msg)}\n\n`);
-    const fatal = (message) => { write({ type: 'error', message, fatal: true }); res.end(); };
+    const stream = openEventStream(res, KEEPALIVE_MS);
+    const fatal = (message) => { stream.send({ type: 'error', message, fatal: true }); stream.end(); };
 
     const entry = matches.get(code);
     if (!entry) return fatal('Match not found');
     const player = entry.match.playerForToken(token);
     const previous = player === null ? null : entry.streams.get(player);
     // Register this stream before joining so the old one's close is not treated as a disconnect.
-    if (previous) entry.streams.set(player, res);
-    const joined = entry.match.join(token ?? undefined, write);
+    if (previous) entry.streams.set(player, stream);
+    const joined = entry.match.join(token ?? undefined, stream.send);
     if (joined.error) return fatal('Match is full');
-    entry.streams.set(joined.player, res);
+    entry.streams.set(joined.player, stream);
     if (previous) previous.end();
 
-    const keepalive = setInterval(() => res.write(': ping\n\n'), KEEPALIVE_MS);
-    keepalive.unref();
     res.on('close', () => {
-      clearInterval(keepalive);
-      if (entry.streams.get(joined.player) !== res) return;
+      stream.end();
+      if (entry.streams.get(joined.player) !== stream) return;
       entry.streams.delete(joined.player);
       entry.match.disconnect(joined.player);
     });
